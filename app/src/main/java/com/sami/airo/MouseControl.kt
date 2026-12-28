@@ -1,5 +1,7 @@
 package com.sami.airo
 
+import kotlin.math.hypot
+
 /** يحرك المؤشر ويكتشف الضغطتين */
 class MouseControl {
     var x = 0.5f
@@ -22,12 +24,14 @@ class MouseControl {
     fun update(tipX: Float, tipY: Float, pinch: Float, time: Long): Boolean {
         // المؤشر يثبت أثناء اقتراب الإبهام حتى لا يزيح عن الهدف
         val waiting = firstPinch != 0L && time - firstPinch < DOUBLE_MS
-        if (!visible || (pinch > NEAR && !waiting)) {
+        if (!visible || (pinch > NEAR && !(waiting && pinch < OPEN_WIDE))) {
             // وسط الصورة يغطي الشاشة كاملة
             val targetX = ((tipX - 0.2f) / 0.6f).coerceIn(0f, 1f)
             val targetY = ((tipY - 0.2f) / 0.5f).coerceIn(0f, 1f)
-            x = if (visible) x + (targetX - x) * SMOOTH else targetX
-            y = if (visible) y + (targetY - y) * SMOOTH else targetY
+            val moved = hypot(targetX - x, targetY - y)
+            val alpha = if (visible) (0.25f + moved * 12f).coerceAtMost(1f) else 1f
+            x += (targetX - x) * alpha
+            y += (targetY - y) * alpha
             visible = true
         }
 
@@ -47,8 +51,8 @@ class MouseControl {
     companion object {
         const val CLOSED = 0.30f
         const val OPEN = 0.45f
-        const val NEAR = 0.65f
+        const val NEAR = 0.45f
+        const val OPEN_WIDE = 0.6f
         const val DOUBLE_MS = 900L
-        const val SMOOTH = 0.4f
     }
 }

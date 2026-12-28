@@ -2,10 +2,8 @@ package com.sami.airo
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
-import android.graphics.Color
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Gravity
@@ -45,41 +43,28 @@ class AirService : AccessibilityService() {
     /** x و y من 0 إلى 1 */
     fun moveCursor(x: Float, y: Float) {
         val (w, h) = screenSize()
-        val size = (18 * resources.displayMetrics.density).toInt()
         cursorX = (x * w).coerceIn(1f, w - 2f)
         cursorY = (y * h).coerceIn(1f, h - 2f)
 
-        val params = WindowManager.LayoutParams(
-            size, size,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        )
-        params.gravity = Gravity.TOP or Gravity.LEFT
-        params.x = cursorX.toInt() - size / 2
-        params.y = cursorY.toInt() - size / 2
-        if (Build.VERSION.SDK_INT >= 28) {
-            params.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-
-        val manager = getSystemService(WindowManager::class.java)
-        val view = cursor
-        if (view == null) {
-            val dot = View(this)
-            dot.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-                setStroke((2 * resources.displayMetrics.density).toInt(), Color.DKGRAY)
+        val view = cursor as? CursorView ?: CursorView(this).also {
+            val params = WindowManager.LayoutParams(
+                w, h,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            )
+            params.gravity = Gravity.TOP or Gravity.LEFT
+            if (Build.VERSION.SDK_INT >= 28) {
+                params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
-            manager.addView(dot, params)
-            cursor = dot
-        } else {
-            manager.updateViewLayout(view, params)
+            getSystemService(WindowManager::class.java).addView(it, params)
+            cursor = it
         }
+        view.moveTo(cursorX, cursorY)
     }
 
     fun hideCursor() {

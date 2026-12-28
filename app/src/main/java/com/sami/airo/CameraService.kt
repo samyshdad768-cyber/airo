@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.util.concurrent.Executors
@@ -43,13 +44,27 @@ class CameraService : LifecycleService() {
         running = true
         showNotification()
 
+        worker.execute {
+            landmarker = try {
+                createLandmarker(Delegate.GPU)
+            } catch (e: Exception) {
+                createLandmarker(Delegate.CPU)
+            }
+        }
+        startCamera()
+    }
+
+    private fun createLandmarker(delegate: Delegate): HandLandmarker {
+        val base = BaseOptions.builder()
+            .setModelAssetPath("hand_landmarker.task")
+            .setDelegate(delegate)
+            .build()
         val options = HandLandmarker.HandLandmarkerOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
+            .setBaseOptions(base)
             .setRunningMode(RunningMode.VIDEO)
             .setNumHands(1)
             .build()
-        landmarker = HandLandmarker.createFromOptions(this, options)
-        startCamera()
+        return HandLandmarker.createFromOptions(this, options)
     }
 
     private fun showNotification() {
