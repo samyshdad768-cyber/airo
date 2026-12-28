@@ -41,7 +41,7 @@ class AirService : AccessibilityService() {
     }
 
     /** x و y من 0 إلى 1 */
-    fun moveCursor(x: Float, y: Float) {
+    fun moveCursor(x: Float, y: Float, progress: Float) {
         val (w, h) = screenSize()
         cursorX = (x * w).coerceIn(1f, w - 2f)
         cursorY = (y * h).coerceIn(1f, h - 2f)
@@ -64,7 +64,7 @@ class AirService : AccessibilityService() {
             getSystemService(WindowManager::class.java).addView(it, params)
             cursor = it
         }
-        view.moveTo(cursorX, cursorY)
+        view.moveTo(cursorX, cursorY, progress)
     }
 
     fun hideCursor() {

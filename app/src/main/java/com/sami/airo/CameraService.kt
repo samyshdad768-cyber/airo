@@ -36,6 +36,9 @@ class CameraService : LifecycleService() {
     private val mouse = MouseControl()
     private var fistSince = 0L
     private var fistDone = false
+    private var cursorOn = false
+    private var touchSince = 0L
+    private var touchDone = false
     private var landmarker: HandLandmarker? = null
     private var provider: ProcessCameraProvider? = null
 
@@ -63,6 +66,8 @@ class CameraService : LifecycleService() {
             .setBaseOptions(base)
             .setRunningMode(RunningMode.VIDEO)
             .setNumHands(1)
+            .setMinHandPresenceConfidence(0.4f)
+            .setMinTrackingConfidence(0.4f)
             .build()
         return HandLandmarker.createFromOptions(this, options)
     }
@@ -113,8 +118,6 @@ class CameraService : LifecycleService() {
             // 0 المعصم، 4 الإبهام، 8 طرف السبابة، 12 طرف الوسطى
             val indexUp = distance(8, 0) > distance(6, 0) * 1.05f
             val middleUp = distance(12, 0) > distance(10, 0) * 1.1f
-            val pinch = distance(4, 8) / distance(0, 9)
-            val near = pinch <= MouseControl.NEAR
 
             // القبضة: كل الأصابع الأربعة مطوية، والإبهام بعيد عن طرف السبابة أو السبابة ملتصقة بالكف
             val fist = listOf(8 to 6, 12 to 10, 16 to 14, 20 to 18)
@@ -122,6 +125,7 @@ class CameraService : LifecycleService() {
 
             if (fist) {
                 detector.reset()
+                cursorOn = false
                 hideCursor()
                 if (fistSince == 0L) fistSince = time
                 // تثبيتها نصف ثانية تنفذ مرة واحدة
@@ -133,19 +137,39 @@ class CameraService : LifecycleService() {
             }
             resetFist()
 
-            if (indexUp && middleUp && !near) {
+            // طرف الإبهام على وسط السبابة يفتح النقطة أو يغلقها
+            val toMiddle = hypot(
+                hand[4].x() - (hand[6].x() + hand[7].x()) / 2,
+                hand[4].y() - (hand[6].y() + hand[7].y()) / 2
+            ) / distance(0, 9)
+            if (toMiddle < 0.28f && !middleUp) {
+                if (touchSince == 0L) touchSince = time
+                if (!touchDone && time - touchSince >= 250) {
+                    touchDone = true
+                    cursorOn = !cursorOn
+                    if (!cursorOn) hideCursor()
+                }
+                detector.reset()
+                return
+            }
+            if (toMiddle > 0.45f) {
+                touchSince = 0L
+                touchDone = false
+            }
+
+            if (indexUp && middleUp) {
                 // إصبعان: تمرير
                 hideCursor()
                 val direction = detector.add(hand[8].x(), hand[8].y(), time) ?: return
                 onMain { it.swipe(direction) }
-            } else if (indexUp || (near && mouse.visible)) {
-                // إصبع واحد: مؤشر
+            } else if (indexUp && cursorOn) {
                 detector.reset()
-                val clicked = mouse.update(hand[8].x(), hand[8].y(), pinch, time)
+                val clicked = mouse.update(hand[8].x(), hand[8].y(), time)
                 val x = mouse.x
                 val y = mouse.y
+                val progress = mouse.progress
                 onMain {
-                    it.moveCursor(x, y)
+                    it.moveCursor(x, y, progress)
                     if (clicked) it.click()
                 }
             } else {
