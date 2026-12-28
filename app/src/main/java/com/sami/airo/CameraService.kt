@@ -43,6 +43,7 @@ class CameraService : LifecycleService() {
     private var fistSince = 0L
     private var fistDone = false
     private var cursorOn = false
+    private var lastSeen = 0L
     private var touchSince = 0L
     private var touchDone = false
     private var micSince = 0L
@@ -84,6 +85,7 @@ class CameraService : LifecycleService() {
             .setBaseOptions(base)
             .setRunningMode(RunningMode.VIDEO)
             .setNumHands(1)
+            .setMinHandDetectionConfidence(0.4f)
             .setMinHandPresenceConfidence(0.4f)
             .setMinTrackingConfidence(0.4f)
             .build()
@@ -147,10 +149,16 @@ class CameraService : LifecycleService() {
                 postScale(-1f, 1f)
             }
             val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            val cropW = (upright.width * 0.7f).toInt()
+            val cropH = (upright.height * 0.7f).toInt()
+            val zoomed = Bitmap.createBitmap(
+                upright, (upright.width - cropW) / 2, (upright.height - cropH) / 2, cropW, cropH)
             val time = SystemClock.uptimeMillis()
-            val result = landmarker?.detectForVideo(BitmapImageBuilder(upright).build(), time) ?: return
+            val result = landmarker?.detectForVideo(BitmapImageBuilder(zoomed).build(), time) ?: return
             val hand = result.landmarks().firstOrNull()
             seen = if (hand == null) "لا توجد يد" else "يد"
+            if (hand == null && time - lastSeen < 350) return
+            if (hand != null) lastSeen = time
             if (hand == null) { detector.reset(); hideCursor(); resetFist(); micSince = 0L; micDone = false; return }
 
             fun distance(a: Int, b: Int) = hypot(hand[a].x() - hand[b].x(), hand[a].y() - hand[b].y())
@@ -197,31 +205,28 @@ class CameraService : LifecycleService() {
             micSince = 0L
             micDone = false
 
-            // طرف الإبهام على وسط السبابة يفتح النقطة أو يغلقها
-            val toMiddle = hypot(
-                hand[4].x() - (hand[6].x() + hand[7].x()) / 2,
-                hand[4].y() - (hand[6].y() + hand[7].y()) / 2
-            ) / distance(0, 9)
-            if (toMiddle < 0.28f && !middleUp) {
+            // ثلاث أصابع (السبابة والوسطى والبنصر) تفتح النقطة أو تغلقها
+            val three = indexUp && middleUp &&
+                distance(16, 0) > distance(14, 0) * 1.1f &&
+                distance(20, 0) < distance(18, 0) * 1.1f
+            if (three) {
+                detector.reset()
                 if (touchSince == 0L) touchSince = time
-                if (!touchDone && time - touchSince >= 250) {
+                if (!touchDone && time - touchSince >= 400) {
                     touchDone = true
                     cursorOn = !cursorOn
                     if (!cursorOn) hideCursor()
                 }
-                detector.reset()
                 return
             }
-            if (toMiddle > 0.45f) {
-                touchSince = 0L
-                touchDone = false
-            }
+            touchSince = 0L
+            touchDone = false
 
             if (indexUp && (middleUp || !cursorOn)) {
                 // النقطة مقفلة: إصبع واحد يمرر
                 seen = "إصبع للتمرير"
                 hideCursor()
-                val direction = detector.add(hand[8].x(), hand[8].y(), time) ?: return
+                val direction = detector.add(hand[8].x(), hand[8].y(), time, distance(0, 9)) ?: return
                 onMain { it.swipe(direction) }
             } else if (indexUp && cursorOn) {
                 seen = "النقطة"

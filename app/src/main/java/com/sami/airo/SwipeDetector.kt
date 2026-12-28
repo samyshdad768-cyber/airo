@@ -12,7 +12,6 @@ class SwipeDetector {
     private var lastTime = 0L
 
     // عدّل هذه الأرقام لتغيير الحساسية
-    private val minDistance = 0.12f
     private val windowMs = 300L
     private val cooldownMs = 250L
     // مدة تجاهل الحركة العكسية (رجوع الإصبع للنص)
@@ -20,7 +19,9 @@ class SwipeDetector {
 
     fun reset() = points.clear()
 
-    fun add(x: Float, y: Float, time: Long): Direction? {
+    fun add(x: Float, y: Float, time: Long, palm: Float): Direction? {
+        // اليد البعيدة تكفيها حركة أصغر
+        val minDistance = (palm * 0.6f).coerceIn(0.07f, 0.14f)
         if (time < blockedUntil) return null
         points.addLast(Point(x, y, time))
         while (time - points.first().time > windowMs) points.removeFirst()
