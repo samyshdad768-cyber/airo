@@ -12,13 +12,13 @@ class GuideActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = column()
         root.addView(label("دليل الحركات", 26f, GOLD))
-        root.addView(label("ارفع سبابتك أمام الكاميرا الأمامية ثم حرّكها", 15f, MUTED))
+        root.addView(label("ارفع يدك أمام الكاميرا الأمامية", 15f, MUTED))
 
         listOf(
-            "↑" to "للأعلى: سحب لأعلى (المقطع التالي)",
-            "↓" to "للأسفل: سحب لأسفل (المقطع السابق)",
-            "←" to "لليسار: سحب لليسار",
-            "→" to "لليمين: سحب لليمين"
+            "☝" to "سبابة واحدة: تحريك النقطة",
+            "👌👌" to "المس الإبهام بالسبابة مرتين: ضغط",
+            "✌ ↕" to "إصبعان للأعلى أو الأسفل: تمرير",
+            "✌ ↔" to "إصبعان لليمين أو اليسار: تنقل"
         ).forEach { (arrow, text) ->
             val card = column().apply {
                 background = GradientDrawable().apply {
@@ -31,7 +31,7 @@ class GuideActivity : Activity() {
             card.addView(label(text, 16f, CREAM))
             root.addView(card, wide(120, 12))
         }
-        root.addView(label("حرّك بسرعة ثم ارجع للوسط براحتك، الرجوع لا يُحسب أمراً", 14f, MUTED))
+        root.addView(label("في التمرير: حرّك بسرعة ثم ارجع براحتك، الرجوع لا يُحسب أمراً", 14f, MUTED))
         root.addView(pill("فهمت", true) { finish() }, wide(56, 16))
 
         setContentView(ScrollView(this).apply {

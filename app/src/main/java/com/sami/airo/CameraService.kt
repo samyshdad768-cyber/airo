@@ -32,6 +32,7 @@ class CameraService : LifecycleService() {
 
     private val worker = Executors.newSingleThreadExecutor()
     private val detector = SwipeDetector()
+    private val mouse = MouseControl()
     private var landmarker: HandLandmarker? = null
     private var provider: ProcessCameraProvider? = null
 
@@ -56,7 +57,7 @@ class CameraService : LifecycleService() {
         )
         val notification = Notification.Builder(this, "airo")
             .setContentTitle("Airo يعمل")
-            .setContentText("التحكم بالسبابة مفعّل")
+            .setContentText("التحكم بالإشارة مفعّل")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
         val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
@@ -89,14 +90,46 @@ class CameraService : LifecycleService() {
             val time = SystemClock.uptimeMillis()
             val result = landmarker?.detectForVideo(BitmapImageBuilder(upright).build(), time) ?: return
             val hand = result.landmarks().firstOrNull()
-            if (hand == null) { detector.reset(); return }
+            if (hand == null) { detector.reset(); hideCursor(); return }
 
-            // 0 المعصم، 6 مفصل السبابة، 8 طرف السبابة
-            fun fromWrist(i: Int) = hypot(hand[i].x() - hand[0].x(), hand[i].y() - hand[0].y())
-            if (fromWrist(8) <= fromWrist(6)) { detector.reset(); return }
+            fun distance(a: Int, b: Int) = hypot(hand[a].x() - hand[b].x(), hand[a].y() - hand[b].y())
+            // 0 المعصم، 4 الإبهام، 8 طرف السبابة، 12 طرف الوسطى
+            val indexUp = distance(8, 0) > distance(6, 0) * 1.05f
+            val middleUp = distance(12, 0) > distance(10, 0) * 1.1f
+            val pinch = distance(4, 8) / distance(0, 9)
+            val near = pinch <= MouseControl.NEAR
 
-            val direction = detector.add(hand[8].x(), hand[8].y(), time) ?: return
-            ContextCompat.getMainExecutor(this).execute { AirService.instance?.swipe(direction) }
+            if (indexUp && middleUp && !near) {
+                // إصبعان: تمرير
+                hideCursor()
+                val direction = detector.add(hand[8].x(), hand[8].y(), time) ?: return
+                onMain { it.swipe(direction) }
+            } else if (indexUp || (near && mouse.visible)) {
+                // إصبع واحد: مؤشر
+                detector.reset()
+                val clicked = mouse.update(hand[8].x(), hand[8].y(), pinch, time)
+                val x = mouse.x
+                val y = mouse.y
+                onMain {
+                    it.moveCursor(x, y)
+                    if (clicked) it.click()
+                }
+            } else {
+                detector.reset()
+                hideCursor()
+            }
+        }
+    }
+
+    private fun hideCursor() {
+        if (!mouse.visible) return
+        mouse.hide()
+        onMain { it.hideCursor() }
+    }
+
+    private fun onMain(action: (AirService) -> Unit) {
+        ContextCompat.getMainExecutor(this).execute {
+            if (running) AirService.instance?.let(action)
         }
     }
 
@@ -107,6 +140,7 @@ class CameraService : LifecycleService() {
 
     override fun onDestroy() {
         running = false
+        AirService.instance?.hideCursor()
         provider?.unbindAll()
         worker.execute { landmarker?.close(); landmarker = null }
         worker.shutdown()
