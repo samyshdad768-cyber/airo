@@ -14,11 +14,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      # يحفظ مفتاح التوقيع حتى تُثبَّت التحديثات فوق النسخة القديمة
+      # مفتاح توقيع ثابت محفوظ في ذاكرة GitHub وليس في الكود
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: airo-debug-keystore-v1
+          path: signing
+          key: airo-signing-v2
+      - run: |
+          mkdir -p signing
+          [ -f signing/airo.keystore ] || keytool -genkeypair -keystore signing/airo.keystore -storepass android -keypass android -alias airo -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Airo"
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
