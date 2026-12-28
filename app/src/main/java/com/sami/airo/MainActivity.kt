@@ -58,8 +58,12 @@ class MainActivity : Activity() {
             updateToggle(false)
             return
         }
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            val permissions = mutableListOf(Manifest.permission.CAMERA)
+        val prefs = getSharedPreferences("airo", MODE_PRIVATE)
+        val askMic = !prefs.getBoolean("micAsked", false) &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        if (askMic || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("micAsked", true).apply()
+            val permissions = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
             requestPermissions(permissions.toTypedArray(), 1)
             return

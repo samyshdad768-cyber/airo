@@ -74,9 +74,11 @@ class AirService : AccessibilityService() {
 
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
 
+    fun goBack() { performGlobalAction(GLOBAL_ACTION_BACK) }
+
     /** يضغط مكان النقطة */
     fun click() {
-        if (cursor == null) return
+        if (cursorX <= 0f) return
         val path = Path().apply { moveTo(cursorX, cursorY) }
         val stroke = GestureDescription.StrokeDescription(path, 0, 60)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)

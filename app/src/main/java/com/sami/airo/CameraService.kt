@@ -1,5 +1,7 @@
 package com.sami.airo
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -39,6 +41,9 @@ class CameraService : LifecycleService() {
     private var cursorOn = false
     private var touchSince = 0L
     private var touchDone = false
+    private var micSince = 0L
+    private var micDone = false
+    private var voice: VoiceControl? = null
     private var landmarker: HandLandmarker? = null
     private var provider: ProcessCameraProvider? = null
 
@@ -46,6 +51,7 @@ class CameraService : LifecycleService() {
         super.onCreate()
         running = true
         showNotification()
+        voice = VoiceControl(this)
 
         worker.execute {
             landmarker = try {
@@ -82,7 +88,13 @@ class CameraService : LifecycleService() {
             .setContentText("التحكم بالإشارة مفعّل")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
-        val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+        var type = 0
+        if (Build.VERSION.SDK_INT >= 30) {
+            type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+        }
         ServiceCompat.startForeground(this, 1, notification, type)
     }
 
@@ -112,7 +124,7 @@ class CameraService : LifecycleService() {
             val time = SystemClock.uptimeMillis()
             val result = landmarker?.detectForVideo(BitmapImageBuilder(upright).build(), time) ?: return
             val hand = result.landmarks().firstOrNull()
-            if (hand == null) { detector.reset(); hideCursor(); resetFist(); return }
+            if (hand == null) { detector.reset(); hideCursor(); resetFist(); micSince = 0L; micDone = false; return }
 
             fun distance(a: Int, b: Int) = hypot(hand[a].x() - hand[b].x(), hand[a].y() - hand[b].y())
             // 0 المعصم، 4 الإبهام، 8 طرف السبابة، 12 طرف الوسطى
@@ -136,6 +148,23 @@ class CameraService : LifecycleService() {
                 return
             }
             resetFist()
+
+            // 🤟 الإبهام والسبابة والخنصر مرفوعة: يفتح المايك
+            val love = indexUp && !middleUp &&
+                distance(16, 0) < distance(14, 0) &&
+                distance(20, 0) > distance(18, 0) * 1.1f &&
+                distance(4, 5) > distance(0, 9) * 0.6f
+            if (love) {
+                detector.reset()
+                if (micSince == 0L) micSince = time
+                if (!micDone && time - micSince >= 500) {
+                    micDone = true
+                    ContextCompat.getMainExecutor(this).execute { if (running) voice?.listen() }
+                }
+                return
+            }
+            micSince = 0L
+            micDone = false
 
             // طرف الإبهام على وسط السبابة يفتح النقطة أو يغلقها
             val toMiddle = hypot(
@@ -208,6 +237,7 @@ class CameraService : LifecycleService() {
 
     override fun onDestroy() {
         running = false
+        voice?.close()
         AirService.instance?.hideCursor()
         provider?.unbindAll()
         worker.execute { landmarker?.close(); landmarker = null }
