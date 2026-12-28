@@ -162,31 +162,13 @@ class CameraService : LifecycleService() {
             if (hand == null && time - lastSeen < 350) return
             if (hand != null) lastSeen = time
             if (hand == null) {
-                zoom = !zoom detector.reset(); hideCursor(); resetFist(); micSince = 0L; micDone = false; return }
+                zoom = !zoom
+                detector.reset(); hideCursor(); resetFist(); micSince = 0L; micDone = false; return }
 
             fun distance(a: Int, b: Int) = hypot(hand[a].x() - hand[b].x(), hand[a].y() - hand[b].y())
             // 0 المعصم، 4 الإبهام، 8 طرف السبابة، 12 طرف الوسطى
             val indexUp = distance(8, 0) > distance(6, 0) * 1.05f
             val middleUp = distance(12, 0) > distance(10, 0) * 1.1f
-
-            // القبضة: كل الأصابع الأربعة مطوية، والإبهام بعيد عن طرف السبابة أو السبابة ملتصقة بالكف
-            val fist = listOf(8 to 6, 12 to 10, 16 to 14, 20 to 18)
-                .all { (tip, joint) -> distance(tip, 0) < distance(joint, 0) }
-
-            if (fist) {
-                seen = "قبضة ✊"
-                detector.reset()
-                cursorOn = false
-                hideCursor()
-                if (fistSince == 0L) fistSince = time
-                // تثبيتها نصف ثانية تنفذ مرة واحدة
-                if (!fistDone && time - fistSince >= 500) {
-                    fistDone = true
-                    onMain { it.goHome() }
-                }
-                return
-            }
-            resetFist()
 
             // 👍 الإبهام مرفوع لأعلى وباقي الأصابع مطوية: يفتح المايك
             val thumbUp = !middleUp &&
@@ -207,6 +189,25 @@ class CameraService : LifecycleService() {
             }
             micSince = 0L
             micDone = false
+
+            // القبضة: كل الأصابع الأربعة مطوية، والإبهام بعيد عن طرف السبابة أو السبابة ملتصقة بالكف
+            val fist = listOf(8 to 6, 12 to 10, 16 to 14, 20 to 18)
+                .all { (tip, joint) -> distance(tip, 0) < distance(joint, 0) }
+
+            if (fist) {
+                seen = "قبضة ✊"
+                detector.reset()
+                cursorOn = false
+                hideCursor()
+                if (fistSince == 0L) fistSince = time
+                // تثبيتها نصف ثانية تنفذ مرة واحدة
+                if (!fistDone && time - fistSince >= 500) {
+                    fistDone = true
+                    onMain { it.goHome() }
+                }
+                return
+            }
+            resetFist()
 
             // ✌️ يفتح النقطة أو يغلقها
             val two = indexUp && middleUp &&
