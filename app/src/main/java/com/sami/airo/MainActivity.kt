@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.TextView
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
@@ -15,6 +18,28 @@ import androidx.core.content.ContextCompat
 class MainActivity : Activity() {
 
     private lateinit var toggle: Button
+    private lateinit var status: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private val refresh = object : Runnable {
+        override fun run() {
+            fun yes(ok: Boolean) = if (ok) "✅" else "❌"
+            fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+            val version = packageManager.getPackageInfo(packageName, 0).versionName
+            @Suppress("DEPRECATION")
+            val build = packageManager.getPackageInfo(packageName, 0).versionCode
+            status.text = "نسخة $version ($build)\n" +
+                "إمكانية الوصول ${yes(AirService.instance != null)}  التحكم ${yes(CameraService.running)}\n" +
+                "الكاميرا ${yes(granted(Manifest.permission.CAMERA))}  المايك ${yes(granted(Manifest.permission.RECORD_AUDIO))}\n" +
+                "الصور: ${CameraService.frames}  |  يشوف: ${CameraService.seen}\n" +
+                CameraService.error
+            handler.postDelayed(this, 300)
+        }
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refresh)
+        super.onPause()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +55,8 @@ class MainActivity : Activity() {
         root.addView(pill("إعدادات إمكانية الوصول", false) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }, wide())
+        status = label("", 13f, CREAM)
+        root.addView(status)
         setContentView(root)
 
         // يعرض الدليل في أول تشغيل
@@ -48,6 +75,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        handler.post(refresh)
         updateToggle(CameraService.running)
     }
 

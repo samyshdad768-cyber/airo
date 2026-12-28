@@ -31,6 +31,10 @@ class CameraService : LifecycleService() {
 
     companion object {
         var running = false
+        // معلومات الفحص التي تظهر في الشاشة الرئيسية
+        var frames = 0
+        var seen = "لا يوجد"
+        var error = ""
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -50,6 +54,9 @@ class CameraService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        frames = 0
+        seen = "لا يوجد"
+        error = ""
         showNotification()
         voice = VoiceControl(this)
 
@@ -57,7 +64,12 @@ class CameraService : LifecycleService() {
             landmarker = try {
                 createLandmarker(Delegate.GPU)
             } catch (e: Exception) {
-                createLandmarker(Delegate.CPU)
+                try {
+                    createLandmarker(Delegate.CPU)
+                } catch (e2: Exception) {
+                    error = "النموذج: ${e2.message}"
+                    null
+                }
             }
         }
         startCamera()
@@ -108,11 +120,25 @@ class CameraService : LifecycleService() {
                 .build()
             analysis.setAnalyzer(worker, ::analyze)
             provider?.unbindAll()
-            provider?.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+            try {
+                provider?.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+            } catch (e: Exception) {
+                error = "الكاميرا: ${e.message}"
+            }
         }, ContextCompat.getMainExecutor(this))
     }
 
     private fun analyze(image: ImageProxy) {
+        frames++
+        try {
+            process(image)
+        } catch (e: Exception) {
+            error = "التحليل: ${e.message}"
+            image.close()
+        }
+    }
+
+    private fun process(image: ImageProxy) {
         image.use {
             val bitmap = it.toBitmap()
             // تدوير الصورة وعكسها لتطابق اتجاه المستخدم
@@ -124,6 +150,7 @@ class CameraService : LifecycleService() {
             val time = SystemClock.uptimeMillis()
             val result = landmarker?.detectForVideo(BitmapImageBuilder(upright).build(), time) ?: return
             val hand = result.landmarks().firstOrNull()
+            seen = if (hand == null) "لا توجد يد" else "يد"
             if (hand == null) { detector.reset(); hideCursor(); resetFist(); micSince = 0L; micDone = false; return }
 
             fun distance(a: Int, b: Int) = hypot(hand[a].x() - hand[b].x(), hand[a].y() - hand[b].y())
@@ -136,6 +163,7 @@ class CameraService : LifecycleService() {
                 .all { (tip, joint) -> distance(tip, 0) < distance(joint, 0) }
 
             if (fist) {
+                seen = "قبضة ✊"
                 detector.reset()
                 cursorOn = false
                 hideCursor()
@@ -156,6 +184,7 @@ class CameraService : LifecycleService() {
                 hand[4].y() < hand[5].y() - distance(0, 9) * 0.5f &&
                 hand[4].y() < hand[3].y()
             if (thumbUp) {
+                seen = "إبهام لأعلى 👍"
                 detector.reset()
                 resetFist()
                 if (micSince == 0L) micSince = time
@@ -190,10 +219,12 @@ class CameraService : LifecycleService() {
 
             if (indexUp && (middleUp || !cursorOn)) {
                 // النقطة مقفلة: إصبع واحد يمرر
+                seen = "إصبع للتمرير"
                 hideCursor()
                 val direction = detector.add(hand[8].x(), hand[8].y(), time) ?: return
                 onMain { it.swipe(direction) }
             } else if (indexUp && cursorOn) {
+                seen = "النقطة"
                 detector.reset()
                 val clicked = mouse.update(hand[8].x(), hand[8].y(), time)
                 val x = mouse.x

@@ -14,6 +14,7 @@ class VoiceControl(private val context: Context) {
 
     fun listen() {
         if (recognizer != null) return
+        CameraService.error = ""
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             say("خدمة التعرف على الصوت غير موجودة في الجوال")
             return
@@ -49,7 +50,10 @@ class VoiceControl(private val context: Context) {
         recognizer = null
     }
 
-    private fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    private fun say(text: String) {
+        CameraService.error = "الصوت: $text"
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
 
     private fun normalize(text: String) = text.lowercase()
         .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه')
