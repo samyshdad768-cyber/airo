@@ -149,15 +149,14 @@ class CameraService : LifecycleService() {
             }
             resetFist()
 
-            // 🤟 الإبهام والسبابة والخنصر مرفوعة: يفتح المايك
-            val love = indexUp && !middleUp &&
-                distance(16, 0) < distance(14, 0) &&
-                distance(20, 0) > distance(18, 0) * 1.1f &&
-                distance(4, 5) > distance(0, 9) * 0.6f
-            if (love) {
+            // 👌 طرفا الإبهام والسبابة متلامسان وباقي الأصابع مرفوعة: يفتح المايك
+            val okSign = distance(4, 8) < distance(0, 9) * 0.3f && middleUp &&
+                distance(16, 0) > distance(14, 0) * 1.1f &&
+                distance(20, 0) > distance(18, 0) * 1.1f
+            if (okSign) {
                 detector.reset()
                 if (micSince == 0L) micSince = time
-                if (!micDone && time - micSince >= 500) {
+                if (!micDone && time - micSince >= 1000) {
                     micDone = true
                     ContextCompat.getMainExecutor(this).execute { if (running) voice?.listen() }
                 }
