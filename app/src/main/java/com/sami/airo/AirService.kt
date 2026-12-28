@@ -29,7 +29,7 @@ class AirService : AccessibilityService() {
             Direction.LEFT -> { path.moveTo(w * 0.80f, h / 2); path.lineTo(w * 0.20f, h / 2) }
             Direction.RIGHT -> { path.moveTo(w * 0.20f, h / 2); path.lineTo(w * 0.80f, h / 2) }
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 250)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 120)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 }

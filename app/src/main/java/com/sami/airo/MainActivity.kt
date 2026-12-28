@@ -4,41 +4,46 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
 
-    private val gold = Color.parseColor("#D9BC82")
     private lateinit var toggle: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(Color.parseColor("#0B0D17"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-        }
-        root.addView(text("AIRO", 40f, gold).apply { letterSpacing = 0.25f })
-        root.addView(text("حرّك سبابتك أمام الكاميرا", 18f, Color.parseColor("#F4EFE6")))
-        toggle = goldButton("تفعيل التحكم") { onToggle() }
-        root.addView(toggle, spaced())
-        root.addView(goldButton("إعدادات إمكانية الوصول") {
+        val root = column().apply { setBackgroundColor(NIGHT) }
+        root.addView(label("AIRO", 36f, GOLD).apply { letterSpacing = 0.25f })
+        root.addView(label("إشارة واحدة تكفي", 24f, CREAM))
+        root.addView(label("حرّك سبابتك أمام الكاميرا", 15f, MUTED))
+        root.addView(RingView(this), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        toggle = pill("تفعيل التحكم", true) { onToggle() }
+        root.addView(toggle, wide(60))
+        root.addView(pill("دليل الحركات", false) { openGuide() }, wide())
+        root.addView(pill("إعدادات إمكانية الوصول", false) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }, spaced())
+        }, wide())
         setContentView(root)
+
+        // يعرض الدليل في أول تشغيل
+        val prefs = getSharedPreferences("airo", MODE_PRIVATE)
+        if (!prefs.getBoolean("guideShown", false)) {
+            prefs.edit().putBoolean("guideShown", true).apply()
+            openGuide()
+        }
+    }
+
+    private fun openGuide() = startActivity(Intent(this, GuideActivity::class.java))
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) onToggle()
     }
 
     override fun onResume() {
@@ -70,29 +75,4 @@ class MainActivity : Activity() {
     private fun updateToggle(on: Boolean) {
         toggle.text = if (on) "إيقاف التحكم" else "تفعيل التحكم"
     }
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private fun text(value: String, size: Float, color: Int) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-        setPadding(0, dp(8), 0, dp(8))
-    }
-
-    private fun goldButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        textSize = 18f
-        setTextColor(Color.parseColor("#15120B"))
-        background = GradientDrawable().apply {
-            setColor(gold)
-            cornerRadius = dp(30).toFloat()
-        }
-        setOnClickListener { action() }
-    }
-
-    private fun spaced() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, dp(60)
-    ).apply { topMargin = dp(24) }
 }

@@ -18,6 +18,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".GuideActivity" android:exported="false" />
+
         <service
             android:name=".CameraService"
             android:exported="false"

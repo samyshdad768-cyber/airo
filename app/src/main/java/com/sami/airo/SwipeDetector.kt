@@ -8,11 +8,15 @@ class SwipeDetector {
 
     private val points = ArrayDeque<Point>()
     private var blockedUntil = 0L
+    private var last: Direction? = null
+    private var lastTime = 0L
 
     // عدّل هذه الأرقام لتغيير الحساسية
-    private val minDistance = 0.18f
-    private val windowMs = 400L
-    private val cooldownMs = 900L
+    private val minDistance = 0.12f
+    private val windowMs = 300L
+    private val cooldownMs = 250L
+    // مدة تجاهل الحركة العكسية (رجوع الإصبع للنص)
+    private val returnMs = 800L
 
     fun reset() = points.clear()
 
@@ -26,11 +30,23 @@ class SwipeDetector {
         if (abs(dx) < minDistance && abs(dy) < minDistance) return null
 
         points.clear()
-        blockedUntil = time + cooldownMs
-        return if (abs(dx) > abs(dy)) {
+        val direction = if (abs(dx) > abs(dy)) {
             if (dx > 0) Direction.RIGHT else Direction.LEFT
         } else {
             if (dy > 0) Direction.DOWN else Direction.UP
         }
+        if (direction == last?.opposite() && time - lastTime < returnMs) return null
+
+        last = direction
+        lastTime = time
+        blockedUntil = time + cooldownMs
+        return direction
+    }
+
+    private fun Direction.opposite() = when (this) {
+        Direction.UP -> Direction.DOWN
+        Direction.DOWN -> Direction.UP
+        Direction.LEFT -> Direction.RIGHT
+        Direction.RIGHT -> Direction.LEFT
     }
 }
