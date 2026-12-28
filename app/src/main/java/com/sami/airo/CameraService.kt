@@ -149,12 +149,15 @@ class CameraService : LifecycleService() {
             }
             resetFist()
 
-            // 👌 طرفا الإبهام والسبابة متلامسان وباقي الأصابع مرفوعة: يفتح المايك
-            val okSign = distance(4, 8) < distance(0, 9) * 0.3f && middleUp &&
-                distance(16, 0) > distance(14, 0) * 1.1f &&
-                distance(20, 0) > distance(18, 0) * 1.1f
-            if (okSign) {
+            // 👍 الإبهام مرفوع لأعلى وباقي الأصابع مطوية: يفتح المايك
+            val thumbUp = !middleUp &&
+                listOf(8 to 6, 12 to 10, 16 to 14, 20 to 18)
+                    .all { (tip, joint) -> distance(tip, 0) < distance(joint, 0) } &&
+                hand[4].y() < hand[5].y() - distance(0, 9) * 0.5f &&
+                hand[4].y() < hand[3].y()
+            if (thumbUp) {
                 detector.reset()
+                resetFist()
                 if (micSince == 0L) micSince = time
                 if (!micDone && time - micSince >= 1000) {
                     micDone = true
