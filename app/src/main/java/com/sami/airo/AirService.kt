@@ -87,6 +87,8 @@ class AirService : AccessibilityService() {
         cursor = null
     }
 
+    fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
+
     /** يضغط مكان النقطة */
     fun click() {
         if (cursor == null) return

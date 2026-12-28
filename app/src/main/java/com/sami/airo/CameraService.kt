@@ -33,6 +33,8 @@ class CameraService : LifecycleService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val detector = SwipeDetector()
     private val mouse = MouseControl()
+    private var fistSince = 0L
+    private var fistDone = false
     private var landmarker: HandLandmarker? = null
     private var provider: ProcessCameraProvider? = null
 
@@ -90,7 +92,7 @@ class CameraService : LifecycleService() {
             val time = SystemClock.uptimeMillis()
             val result = landmarker?.detectForVideo(BitmapImageBuilder(upright).build(), time) ?: return
             val hand = result.landmarks().firstOrNull()
-            if (hand == null) { detector.reset(); hideCursor(); return }
+            if (hand == null) { detector.reset(); hideCursor(); resetFist(); return }
 
             fun distance(a: Int, b: Int) = hypot(hand[a].x() - hand[b].x(), hand[a].y() - hand[b].y())
             // 0 المعصم، 4 الإبهام، 8 طرف السبابة، 12 طرف الوسطى
@@ -98,6 +100,23 @@ class CameraService : LifecycleService() {
             val middleUp = distance(12, 0) > distance(10, 0) * 1.1f
             val pinch = distance(4, 8) / distance(0, 9)
             val near = pinch <= MouseControl.NEAR
+
+            // القبضة: كل الأصابع الأربعة مطوية، والإبهام بعيد عن طرف السبابة أو السبابة ملتصقة بالكف
+            val fist = listOf(8 to 6, 12 to 10, 16 to 14, 20 to 18)
+                .all { (tip, joint) -> distance(tip, 0) < distance(joint, 0) }
+
+            if (fist) {
+                detector.reset()
+                hideCursor()
+                if (fistSince == 0L) fistSince = time
+                // تثبيتها نصف ثانية تنفذ مرة واحدة
+                if (!fistDone && time - fistSince >= 500) {
+                    fistDone = true
+                    onMain { it.goHome() }
+                }
+                return
+            }
+            resetFist()
 
             if (indexUp && middleUp && !near) {
                 // إصبعان: تمرير
@@ -119,6 +138,11 @@ class CameraService : LifecycleService() {
                 hideCursor()
             }
         }
+    }
+
+    private fun resetFist() {
+        fistSince = 0L
+        fistDone = false
     }
 
     private fun hideCursor() {
