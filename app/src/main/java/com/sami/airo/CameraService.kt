@@ -157,8 +157,8 @@ class CameraService : LifecycleService() {
                 touchDone = false
             }
 
-            if (indexUp && middleUp) {
-                // إصبعان: تمرير
+            if (indexUp && (middleUp || !cursorOn)) {
+                // النقطة مقفلة: إصبع واحد يمرر
                 hideCursor()
                 val direction = detector.add(hand[8].x(), hand[8].y(), time) ?: return
                 onMain { it.swipe(direction) }
@@ -171,6 +171,11 @@ class CameraService : LifecycleService() {
                 onMain {
                     it.moveCursor(x, y, progress)
                     if (clicked) it.click()
+                }
+                // بعد الضغط تنقفل النقطة ويرجع الإصبع للتمرير
+                if (clicked) {
+                    cursorOn = false
+                    hideCursor()
                 }
             } else {
                 detector.reset()
