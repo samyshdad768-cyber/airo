@@ -22,8 +22,9 @@ import java.util.Locale
 /** يسمع أمراً واحداً ثم يقفل المايك. تُستدعى من الخيط الرئيسي */
 class VoiceControl(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
-    private val calls = PhoneCalls(context) { reply(it) }
-    private val whatsApp = WhatsApp(context) { reply(it) }
+    private val chooser = Chooser { reply(it) }
+    private val calls = PhoneCalls(context, chooser) { reply(it) }
+    private val whatsApp = WhatsApp(context, chooser) { reply(it) }
 
 
     private val handler = Handler(Looper.getMainLooper())
@@ -162,7 +163,7 @@ class VoiceControl(private val context: Context) {
 
     private fun run(options: List<String>) {
         val air = AirService.instance ?: return
-        val heard = options.first()
+        val heard = Phrases.canonical(options.first())
         val words = normalize(heard)
         say(heard)
         val audio = context.getSystemService(AudioManager::class.java)
@@ -175,6 +176,7 @@ class VoiceControl(private val context: Context) {
             reply("قفلت المايك")
             return
         }
+        if (chooser.handle(heard)) return
         if (calls.handle(air, heard)) return
         if (whatsApp.handle(air, heard)) return
         // الكلام الطويل ليس أمراً (مثل صوت مقطع تشاهده)
@@ -196,7 +198,7 @@ class VoiceControl(private val context: Context) {
                 audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
                 audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
             }
-            openWord != null -> open(air, options.map { normalize(it).removePrefix(openWord) })
+            openWord != null -> open(air, options.map { normalize(Phrases.canonical(it)).removePrefix(openWord) })
             "السلام" in words -> reply("وعليكم السلام ورحمة الله")
             "كيفحالك" in words || "كيفك" in words -> reply("الحمد لله بخير، وأنت كيف حالك؟")
             "اسمك" in words || "منانت" in words || "مينانت" in words -> reply("أنا إيرو، أساعدك تتحكم بجوالك")

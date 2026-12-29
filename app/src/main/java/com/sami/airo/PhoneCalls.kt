@@ -9,7 +9,11 @@ import android.os.SystemClock
 import android.provider.ContactsContract.CommonDataKinds.Phone
 
 /** الاتصال بالاسم، ولا يتصل إلا بعد قول "نعم" */
-class PhoneCalls(private val context: Context, private val reply: (String) -> Unit) {
+class PhoneCalls(
+    private val context: Context,
+    private val chooser: Chooser,
+    private val reply: (String) -> Unit
+) {
     private var waiting: Pair<String, String>? = null
     private var asked = 0L
 
@@ -55,10 +59,6 @@ class PhoneCalls(private val context: Context, private val reply: (String) -> Un
             return true
         }
 
-        val said = normalize(rest.joinToString(" "))
-        val options = mutableListOf(said)
-        if ((said.startsWith("ب") || said.startsWith("ل")) && said.length > 2) options.add(said.drop(1))
-
         val contacts = mutableListOf<Pair<String, String>>()
         context.contentResolver.query(
             Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null
@@ -69,18 +69,18 @@ class PhoneCalls(private val context: Context, private val reply: (String) -> Un
                 contacts.add(name to number)
             }
         }
-        val found = contacts.filter { normalize(it.first) in options }
-            .ifEmpty { contacts.filter { c -> options.any { normalize(c.first).startsWith(it) } } }
-
+        val found = Phrases.find(rest, contacts) { it.first }.distinctBy { it.first }
         when {
             found.isEmpty() -> reply("ما لقيت الاسم")
-            found.map { it.first }.distinct().size > 1 -> reply("فيه أكثر من اسم، قل الاسم كامل")
-            else -> {
-                waiting = found.first()
-                asked = SystemClock.uptimeMillis()
-                reply("أتصل بـ ${found.first().first}؟ قل نعم أو لا")
-            }
+            found.size == 1 -> confirm(found.first())
+            else -> chooser.ask(found.map { it.first }) { confirm(found[it]) }
         }
         return true
+    }
+
+    private fun confirm(person: Pair<String, String>) {
+        waiting = person
+        asked = SystemClock.uptimeMillis()
+        reply("أتصل بـ ${person.first}؟ قل نعم أو لا")
     }
 }

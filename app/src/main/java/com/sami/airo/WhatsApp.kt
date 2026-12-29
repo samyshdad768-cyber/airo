@@ -10,7 +10,11 @@ import android.provider.ContactsContract
 import android.telephony.PhoneNumberUtils
 
 /** أوامر الواتساب: فتح محادثة، كتابة، ثم إرسال بعد التأكيد */
-class WhatsApp(private val context: Context, private val reply: (String) -> Unit) {
+class WhatsApp(
+    private val context: Context,
+    private val chooser: Chooser,
+    private val reply: (String) -> Unit
+) {
     private class Contact(val name: String, val number: String)
 
     // الرسالة المكتوبة التي تنتظر كلمة "أرسل"
@@ -37,7 +41,7 @@ class WhatsApp(private val context: Context, private val reply: (String) -> Unit
 
         var rest = words.drop(1)
         while (rest.isNotEmpty() && normalize(rest.first()) in
-            listOf("محادثه", "المحادثه", "دردشه", "رساله", "مع", "حق", "الي", "الى", "ل")) {
+            listOf("محادثه", "المحادثه", "دردشه", "رساله", "مع", "حق", "الي", "الى", "علي", "على", "ل")) {
             rest = rest.drop(1)
         }
         if (rest.isEmpty()) {
@@ -52,22 +56,12 @@ class WhatsApp(private val context: Context, private val reply: (String) -> Unit
         val contacts = contacts()
         // يجرب أطول اسم ممكن أولاً، والباقي هو الرسالة
         for (count in minOf(4, rest.size) downTo 1) {
-            var said = normalize(rest.take(count).joinToString(" "))
-            val options = mutableListOf(said)
-            if (said.startsWith("ل") && said.length > 2) options.add(said.drop(1))
-            val exact = contacts.filter { normalize(it.name) in options }
-            val found = exact.ifEmpty {
-                if (count < rest.size && isWrite) emptyList()
-                else contacts.filter { c -> options.any { normalize(c.name).startsWith(it) } }
-            }
-            val people = found.distinctBy { it.number }
+            val people = Phrases.find(rest.take(count), contacts) { it.name }.distinctBy { it.name }
             if (people.isEmpty()) continue
-            if (people.map { it.name }.distinct().size > 1) {
-                reply("فيه أكثر من اسم، قل الاسم كامل")
-                return true
-            }
-            open(air, people.first(), if (isWrite) rest.drop(count).joinToString(" ") else "",
-                first != "اكتب")
+            val message = if (isWrite) rest.drop(count).joinToString(" ") else ""
+            val askSend = first != "اكتب"
+            if (people.size == 1) open(air, people.first(), message, askSend)
+            else chooser.ask(people.map { it.name }) { open(air, people[it], message, askSend) }
             return true
         }
         reply("ما لقيت الاسم")
