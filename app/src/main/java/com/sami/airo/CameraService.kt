@@ -197,7 +197,6 @@ class CameraService : LifecycleService() {
             if (fist) {
                 seen = "قبضة ✊"
                 detector.reset()
-                cursorOn = false
                 hideCursor()
                 if (fistSince == 0L) fistSince = time
                 // تثبيتها نصف ثانية تنفذ مرة واحدة
@@ -220,7 +219,11 @@ class CameraService : LifecycleService() {
                 if (!touchDone && time - touchSince >= 500) {
                     touchDone = true
                     cursorOn = !cursorOn
-                    if (!cursorOn) hideCursor()
+                    mouse.hide()
+                    val x = mouse.x
+                    val y = mouse.y
+                    val on = cursorOn
+                    onMain { if (on) it.moveCursor(x, y, 0f) else it.hideCursor() }
                 }
                 return
             }
@@ -244,11 +247,6 @@ class CameraService : LifecycleService() {
                     it.moveCursor(x, y, progress)
                     if (clicked) it.click()
                 }
-                // بعد الضغط تنقفل النقطة ويرجع الإصبع للتمرير
-                if (clicked) {
-                    cursorOn = false
-                    hideCursor()
-                }
             } else {
                 detector.reset()
                 hideCursor()
@@ -261,10 +259,14 @@ class CameraService : LifecycleService() {
         fistDone = false
     }
 
+    /** يوقف تحريك النقطة، وتبقى ظاهرة ما دامت مفتوحة */
     private fun hideCursor() {
         if (!mouse.visible) return
         mouse.hide()
-        onMain { it.hideCursor() }
+        val x = mouse.x
+        val y = mouse.y
+        val on = cursorOn
+        onMain { if (on) it.moveCursor(x, y, 0f) else it.hideCursor() }
     }
 
     private fun onMain(action: (AirService) -> Unit) {
