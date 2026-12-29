@@ -24,7 +24,6 @@ class VoiceControl(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private val whatsApp = WhatsApp(context) { reply(it) }
 
-    private var deadline = 0L
 
     private val handler = Handler(Looper.getMainLooper())
     private var ready = false
@@ -65,54 +64,76 @@ class VoiceControl(private val context: Context) {
         speak(text)
     }
 
-    fun listen() {
-        if (recognizer != null || pending != null) return
-        // يبدأ الاستماع بعد انتهاء كلامه حتى لا يسمع نفسه
-        speak("تفضل") {
-            deadline = SystemClock.uptimeMillis() + 12_000
-            start()
+    // المايك يبقى مفتوحاً حتى يقال "خلاص" أو ترفع 👍 مرة ثانية
+    private var active = false
+    private var failures = 0
+    private val resume: Runnable = object : Runnable {
+        override fun run() {
+            if (!active || released || !CameraService.running) return
+            // لا يسمع وهو يتكلم حتى لا يسمع نفسه
+            if (ready && tts.isSpeaking) handler.postDelayed(this, 300)
+            else if (recognizer == null) start()
         }
+    }
+
+    fun listen() {
+        if (active) {
+            stop()
+            reply("قفلت المايك")
+            return
+        }
+        active = true
+        failures = 0
+        speak("تفضل") { resume.run() }
+    }
+
+    private fun stop() {
+        active = false
+        handler.removeCallbacks(resume)
+        close()
+    }
+
+    private fun again() {
+        handler.removeCallbacks(resume)
+        handler.postDelayed(resume, 500)
     }
 
     fun release() {
         released = true
-        close()
+        stop()
         tts.shutdown()
     }
 
     private fun start() {
-        if (recognizer != null) return
-        CameraService.error = ""
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            active = false
             say("خدمة التعرف على الصوت غير موجودة في الجوال")
             return
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
-            // ينتظر أطول قبل أن يعتبر الكلام منتهياً (بعض الجوالات تتجاهلها)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 5000L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = say("🎤 أسمعك")
                 override fun onResults(results: Bundle) {
                     val heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     close()
+                    failures = 0
                     if (!heard.isNullOrEmpty()) run(heard)
+                    again()
                 }
                 override fun onError(error: Int) {
                     close()
                     val silent = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    // لم يسمع شيئاً بعد: يعيد الاستماع حتى تنتهي المهلة
-                    if (silent && CameraService.running && SystemClock.uptimeMillis() < deadline) start()
-                    else {
-                        say("ما سمعت زين ($error)")
-                        speak("ما سمعتك زين")
-                    }
+                    // السكوت ليس خطأ. الأخطاء المتكررة تقفل المايك
+                    if (!silent && ++failures >= 4) {
+                        active = false
+                        say("وقف المايك (خطأ $error)")
+                    } else again()
                 }
+                override fun onReadyForSpeech(params: Bundle?) { CameraService.error = "الصوت: 🎤 أسمعك" }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
@@ -148,7 +169,15 @@ class VoiceControl(private val context: Context) {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
         }
         val openWord = listOf("افتح", "شغل", "روح").firstOrNull { words.startsWith(it) }
+        if (words == "خلاص" || words == "اسكت" || "المايك" in words) {
+            stop()
+            reply("قفلت المايك")
+            return
+        }
         if (whatsApp.handle(air, heard)) return
+        // الكلام الطويل ليس أمراً (مثل صوت مقطع تشاهده)
+        val count = heard.trim().split(" ").size
+        if (count > 4) return
         when {
             "الراس" in words -> {
                 val off = "وقف" in words || "قفل" in words || "اقفل" in words
@@ -183,7 +212,7 @@ class VoiceControl(private val context: Context) {
             "يمين" in words -> air.swipe(Direction.RIGHT)
             "شمال" in words || "يسار" in words -> air.swipe(Direction.LEFT)
             // اسم تطبيق بدون كلمة افتح
-            else -> open(air, options.map { normalize(it) })
+            else -> if (count <= 2) open(air, options.map { normalize(it) }, true)
         }
     }
 
@@ -248,7 +277,7 @@ class VoiceControl(private val context: Context) {
         return null
     }
 
-    private fun open(air: AirService, names: List<String>) {
+    private fun open(air: AirService, names: List<String>, quiet: Boolean = false) {
         val manager = context.packageManager
         val launchers = manager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -257,8 +286,9 @@ class VoiceControl(private val context: Context) {
             apps.mapNotNull { app -> score(said, app.first)?.let { it to app.second } }
         }.minByOrNull { it.first }
         val intent = match?.let { manager.getLaunchIntentForPackage(it.second) }
-        if (intent == null) reply("ما فهمت، أعد")
-        else {
+        if (intent == null) {
+            if (!quiet) reply("ما فهمت، أعد")
+        } else {
             speak("أبشر")
             air.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }

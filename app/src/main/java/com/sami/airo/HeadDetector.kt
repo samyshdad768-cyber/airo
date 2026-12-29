@@ -56,7 +56,7 @@ class HeadDetector {
     companion object {
         const val CALIBRATE = 8
         // كلما كبر الرقم احتاج التفاتة أكبر
-        const val LIMIT_X = 0.11f
-        const val LIMIT_Y = 0.07f
+        const val LIMIT_X = 0.055f
+        const val LIMIT_Y = 0.035f
     }
 }
