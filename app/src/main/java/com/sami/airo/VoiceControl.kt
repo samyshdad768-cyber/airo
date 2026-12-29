@@ -3,6 +3,7 @@ package com.sami.airo
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -12,7 +13,15 @@ import android.widget.Toast
 class VoiceControl(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
 
+    private var deadline = 0L
+
     fun listen() {
+        if (recognizer != null) return
+        deadline = SystemClock.uptimeMillis() + 12_000
+        start()
+    }
+
+    private fun start() {
         if (recognizer != null) return
         CameraService.error = ""
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -22,6 +31,10 @@ class VoiceControl(private val context: Context) {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
+            // ينتظر أطول قبل أن يعتبر الكلام منتهياً (بعض الجوالات تتجاهلها)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 5000L)
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) = say("🎤 أسمعك")
@@ -32,7 +45,11 @@ class VoiceControl(private val context: Context) {
                 }
                 override fun onError(error: Int) {
                     close()
-                    say("ما سمعت زين ($error)")
+                    val silent = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    // لم يسمع شيئاً بعد: يعيد الاستماع حتى تنتهي المهلة
+                    if (silent && CameraService.running && SystemClock.uptimeMillis() < deadline) start()
+                    else say("ما سمعت زين ($error)")
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
