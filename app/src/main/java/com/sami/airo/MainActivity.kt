@@ -19,6 +19,7 @@ class MainActivity : Activity() {
 
     private lateinit var toggle: Button
     private lateinit var status: TextView
+    private lateinit var headButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -32,6 +33,8 @@ class MainActivity : Activity() {
                 "الكاميرا ${yes(granted(Manifest.permission.CAMERA))}  المايك ${yes(granted(Manifest.permission.RECORD_AUDIO))}\n" +
                 "الصور: ${CameraService.frames}  |  يشوف: ${CameraService.seen}\n" +
                 CameraService.error
+            val headText = if (CameraService.running && CameraService.headOn) "شغال" else "مقفول"
+            headButton.text = "تحكم الرأس: $headText"
             handler.postDelayed(this, 300)
         }
     }
@@ -51,6 +54,11 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         toggle = pill("تفعيل التحكم", true) { onToggle() }
         root.addView(toggle, wide(60))
+        headButton = pill("تحكم الرأس: مقفول", false) {
+            if (CameraService.running) CameraService.headOn = !CameraService.headOn
+            else Toast.makeText(this, "فعّل التحكم أولاً", Toast.LENGTH_SHORT).show()
+        }
+        root.addView(headButton, wide())
         root.addView(pill("دليل الحركات", false) { openGuide() }, wide())
         root.addView(pill("إعدادات إمكانية الوصول", false) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

@@ -43,14 +43,17 @@ dependencies {
 
 // ينزّل نموذج التعرف على اليد أول مرة
 val downloadModel by tasks.registering {
-    val target = file("src/main/assets/hand_landmarker.task")
-    onlyIf { !target.exists() }
     doLast {
-        target.parentFile.mkdirs()
-        val temp = file("src/main/assets/hand_landmarker.part")
-        uri("https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task")
-            .toURL().openStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
-        temp.renameTo(target)
+        listOf("hand_landmarker", "face_landmarker").forEach { name ->
+            val target = file("src/main/assets/$name.task")
+            if (!target.exists()) {
+                target.parentFile.mkdirs()
+                val temp = file("src/main/assets/$name.part")
+                uri("https://storage.googleapis.com/mediapipe-models/$name/$name/float16/1/$name.task")
+                    .toURL().openStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                temp.renameTo(target)
+            }
+        }
     }
 }
 tasks.named("preBuild") { dependsOn(downloadModel) }

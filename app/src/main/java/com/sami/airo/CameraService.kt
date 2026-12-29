@@ -22,6 +22,7 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.util.concurrent.Executors
 import kotlin.math.hypot
@@ -31,6 +32,8 @@ class CameraService : LifecycleService() {
 
     companion object {
         var running = false
+        /** تحكم الرأس، يبدأ مقفولاً */
+        var headOn = false
         // معلومات الفحص التي تظهر في الشاشة الرئيسية
         var frames = 0
         var seen = "لا يوجد"
@@ -43,6 +46,13 @@ class CameraService : LifecycleService() {
     private var openAt = 0L
     private var firstPumpAt = 0L
     private var cursorOn = false
+    private val head = HeadDetector()
+    private var face: FaceLandmarker? = null
+    private var faceTurn = false
+    private var palmSince = 0L
+    private var palmDone = false
+    private var palmX = 0f
+    private var palmY = 0f
     private var lastSeen = 0L
     private var zoom = 0
     private val scales = floatArrayOf(1f, 0.65f, 0.45f)
@@ -57,6 +67,7 @@ class CameraService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        headOn = false
         frames = 0
         seen = "لا يوجد"
         error = ""
@@ -64,6 +75,17 @@ class CameraService : LifecycleService() {
         voice = VoiceControl(this)
 
         worker.execute {
+            face = try {
+                val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
+                    .setRunningMode(RunningMode.VIDEO)
+                    .setNumFaces(1)
+                    .build()
+                FaceLandmarker.createFromOptions(this, options)
+            } catch (e: Exception) {
+                error = "نموذج الوجه: ${e.message}"
+                null
+            }
             landmarker = try {
                 createLandmarker(Delegate.GPU)
             } catch (e: Exception) {
@@ -148,6 +170,14 @@ class CameraService : LifecycleService() {
         image.use {
             val bitmap = it.toBitmap()
             // تدوير الصورة وعكسها لتطابق اتجاه المستخدم
+            if (headOn) {
+                faceTurn = !faceTurn
+                if (faceTurn) {
+                    checkHead(bitmap, it.imageInfo.rotationDegrees.toFloat())
+                    return
+                }
+            } else head.reset()
+
             // يقص وسط الصورة (تكبير) ثم يدوّرها ويعكسها ويصغرها في خطوة واحدة
             val scale = scales[zoom]
             val cropW = (bitmap.width * scale).toInt()
@@ -200,11 +230,26 @@ class CameraService : LifecycleService() {
             // الرئيسية: كف مفتوح ثم قبضة، مرتين
             val open = listOf(8 to 6, 12 to 10, 16 to 14, 20 to 18)
                 .all { (tip, joint) -> distance(tip, 0) > distance(joint, 0) * 1.1f }
+            if (!open) {
+                palmSince = 0L
+                palmDone = false
+            }
             if (open) {
                 seen = "كف مفتوح ✋"
                 detector.reset()
                 hideCursor()
                 openAt = time
+                val moved = hypot(hand[0].x() - palmX, hand[0].y() - palmY) > distance(0, 9) * 0.5f
+                if (palmSince == 0L || moved) {
+                    palmSince = time
+                    palmX = hand[0].x()
+                    palmY = hand[0].y()
+                } else if (!palmDone && time - palmSince >= 2000) {
+                    palmDone = true
+                    headOn = !headOn
+                    val text = if (headOn) "شغلت الرأس" else "قفلت الرأس"
+                    ContextCompat.getMainExecutor(this).execute { if (running) voice?.announce(text) }
+                }
                 return
             }
             if (fist) {
@@ -270,6 +315,28 @@ class CameraService : LifecycleService() {
         }
     }
 
+    private fun checkHead(bitmap: Bitmap, rotation: Float) {
+        val shrink = minOf(1f, 480f / maxOf(bitmap.width, bitmap.height))
+        val matrix = Matrix().apply {
+            postRotate(rotation)
+            postScale(-shrink, shrink)
+        }
+        val image = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        val time = SystemClock.uptimeMillis()
+        val result = face?.detectForVideo(BitmapImageBuilder(image).build(), time) ?: return
+        val points = result.faceLandmarks().firstOrNull()
+        if (points == null) { head.reset(); return }
+
+        // 1 طرف الأنف، 234 و454 جانبا الوجه، 10 الجبهة، 152 الذقن
+        val width = points[454].x() - points[234].x()
+        val height = points[152].y() - points[10].y()
+        if (kotlin.math.abs(width) < 0.01f || height < 0.01f) return
+        val yaw = (points[1].x() - (points[234].x() + points[454].x()) / 2) / kotlin.math.abs(width)
+        val pitch = (points[1].y() - (points[10].y() + points[152].y()) / 2) / height
+        val direction = head.add(yaw, pitch, time) ?: return
+        onMain { it.swipe(direction) }
+    }
+
     /** يوقف تحريك النقطة، وتبقى ظاهرة ما دامت مفتوحة */
     private fun hideCursor() {
         if (!mouse.visible) return
@@ -296,7 +363,7 @@ class CameraService : LifecycleService() {
         voice?.release()
         AirService.instance?.hideCursor()
         provider?.unbindAll()
-        worker.execute { landmarker?.close(); landmarker = null }
+        worker.execute { landmarker?.close(); landmarker = null; face?.close(); face = null }
         worker.shutdown()
         super.onDestroy()
     }

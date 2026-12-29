@@ -58,6 +58,8 @@ class VoiceControl(private val context: Context) {
         if (!ready || tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "airo") == TextToSpeech.ERROR) finished()
     }
 
+    fun announce(text: String) = reply(text)
+
     private fun reply(text: String) {
         say(text)
         speak(text)
@@ -148,6 +150,11 @@ class VoiceControl(private val context: Context) {
         val openWord = listOf("افتح", "شغل", "روح").firstOrNull { words.startsWith(it) }
         if (whatsApp.handle(air, heard)) return
         when {
+            "الراس" in words -> {
+                val off = "وقف" in words || "قفل" in words || "اقفل" in words
+                CameraService.headOn = !off
+                reply(if (off) "قفلت الرأس" else "شغلت الرأس")
+            }
             "القائمه" in words || "المفتوحه" in words -> air.showRecents()
             "الاشعارات" in words -> air.showNotifications()
             "ارفعالصوت" in words || "علالصوت" in words || "علالصوت" in words -> volume(AudioManager.ADJUST_RAISE)
