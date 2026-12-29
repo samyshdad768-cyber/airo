@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 enum class Direction { UP, DOWN, LEFT, RIGHT }
 
@@ -75,6 +76,17 @@ class AirService : AccessibilityService() {
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
 
     fun goBack() { performGlobalAction(GLOBAL_ACTION_BACK) }
+
+    /** يضغط زر الإرسال فقط إذا كان الواتساب مفتوحاً على نفس الرسالة */
+    fun pressWhatsAppSend(message: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val pkg = root.packageName?.toString() ?: return false
+        if (pkg != "com.whatsapp" && pkg != "com.whatsapp.w4b") return false
+        val entry = root.findAccessibilityNodeInfosByViewId("$pkg:id/entry").firstOrNull() ?: return false
+        if (entry.text?.toString()?.trim() != message.trim()) return false
+        val button = root.findAccessibilityNodeInfosByViewId("$pkg:id/send").firstOrNull() ?: return false
+        return button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
 
     fun showRecents() { performGlobalAction(GLOBAL_ACTION_RECENTS) }
 

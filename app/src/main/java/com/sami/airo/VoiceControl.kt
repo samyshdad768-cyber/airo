@@ -22,6 +22,7 @@ import java.util.Locale
 /** يسمع أمراً واحداً ثم يقفل المايك. تُستدعى من الخيط الرئيسي */
 class VoiceControl(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private val whatsApp = WhatsApp(context) { reply(it) }
 
     private var deadline = 0L
 
@@ -145,6 +146,7 @@ class VoiceControl(private val context: Context) {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
         }
         val openWord = listOf("افتح", "شغل", "روح").firstOrNull { words.startsWith(it) }
+        if (whatsApp.handle(air, heard)) return
         when {
             "القائمه" in words || "المفتوحه" in words -> air.showRecents()
             "الاشعارات" in words -> air.showNotifications()
