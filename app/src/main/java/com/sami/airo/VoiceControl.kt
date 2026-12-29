@@ -23,6 +23,7 @@ import java.util.Locale
 class VoiceControl(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private val chooser = Chooser { reply(it) }
+    private val media = MediaCommands(context) { reply(it) }
     private val calls = PhoneCalls(context, chooser) { reply(it) }
     private val whatsApp = WhatsApp(context, chooser) { reply(it) }
 
@@ -179,6 +180,7 @@ class VoiceControl(private val context: Context) {
         if (chooser.handle(heard)) return
         if (calls.handle(air, heard)) return
         if (whatsApp.handle(air, heard)) return
+        if (media.handle(air, heard)) return
         // الكلام الطويل ليس أمراً (مثل صوت مقطع تشاهده)
         val count = heard.trim().split(" ").size
         if (count > 4) return

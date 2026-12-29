@@ -59,6 +59,9 @@ class MainActivity : Activity() {
             else Toast.makeText(this, "فعّل التحكم أولاً", Toast.LENGTH_SHORT).show()
         }
         root.addView(headButton, wide())
+        root.addView(pill("إذن التحكم بالمقاطع", false) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }, wide())
         root.addView(pill("دليل الحركات", false) { openGuide() }, wide())
         root.addView(pill("إعدادات إمكانية الوصول", false) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

@@ -2,6 +2,7 @@ package com.sami.airo
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Build
@@ -102,7 +103,7 @@ class AirService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    fun swipe(direction: Direction) {
+    fun swipe(direction: Direction, little: Boolean = false) {
         val w = resources.displayMetrics.widthPixels.toFloat()
         val h = resources.displayMetrics.heightPixels.toFloat()
         val path = Path()
@@ -111,6 +112,11 @@ class AirService : AccessibilityService() {
             Direction.DOWN -> { path.moveTo(w / 2, h * 0.30f); path.lineTo(w / 2, h * 0.70f) }
             Direction.LEFT -> { path.moveTo(w * 0.80f, h / 2); path.lineTo(w * 0.20f, h / 2) }
             Direction.RIGHT -> { path.moveTo(w * 0.20f, h / 2); path.lineTo(w * 0.80f, h / 2) }
+        }
+        // "شويه" تقصر السحبة إلى الثلث
+        if (little) {
+            val short = Matrix().apply { setScale(0.4f, 0.4f, w / 2, h / 2) }
+            path.transform(short)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0, 180)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)

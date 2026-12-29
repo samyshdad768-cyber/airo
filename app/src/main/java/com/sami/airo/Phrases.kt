@@ -26,7 +26,7 @@ object Phrases {
             ?: return words.joinToString(" ")
         var rest = words.drop(1)
         // "شغل المقطع" و"روح للرئيسيه" أوامر أخرى
-        if (rest.any { w -> listOf("مقطع", "فيديو", "رئيسي").any { it in normalize(w) } }) {
+        if (rest.any { w -> listOf("مقطع", "فيديو", "رئيسي", "دقيق", "ثانيه", "شوي").any { it in normalize(w) } }) {
             return words.joinToString(" ")
         }
         if (verb == "افتح") {
