@@ -2,6 +2,8 @@ package com.sami.airo
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
+import android.view.KeyEvent
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
@@ -93,9 +95,9 @@ class VoiceControl(private val context: Context) {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) = say("🎤 أسمعك")
                 override fun onResults(results: Bundle) {
-                    val heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    val heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     close()
-                    if (heard != null) run(heard)
+                    if (!heard.isNullOrEmpty()) run(heard)
                 }
                 override fun onError(error: Int) {
                     close()
@@ -133,12 +135,28 @@ class VoiceControl(private val context: Context) {
         .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه')
         .replace(" ", "")
 
-    private fun run(heard: String) {
+    private fun run(options: List<String>) {
         val air = AirService.instance ?: return
+        val heard = options.first()
         val words = normalize(heard)
         say(heard)
+        val audio = context.getSystemService(AudioManager::class.java)
+        fun volume(direction: Int) = repeat(2) {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        }
+        val openWord = listOf("افتح", "شغل", "روح").firstOrNull { words.startsWith(it) }
         when {
-            words.startsWith("افتح") -> open(air, words.removePrefix("افتح"))
+            "القائمه" in words || "المفتوحه" in words -> air.showRecents()
+            "الاشعارات" in words -> air.showNotifications()
+            "ارفعالصوت" in words || "علالصوت" in words || "علالصوت" in words -> volume(AudioManager.ADJUST_RAISE)
+            "وطالصوت" in words || "وطيالصوت" in words || "اخفضالصوت" in words || "قصرالصوت" in words ->
+                volume(AudioManager.ADJUST_LOWER)
+            words.startsWith("وقف") || "شغلالمقطع" in words -> {
+                val key = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+            }
+            openWord != null -> open(air, options.map { normalize(it).removePrefix(openWord) })
             "السلام" in words -> reply("وعليكم السلام ورحمة الله")
             "كيفحالك" in words || "كيفك" in words -> reply("الحمد لله بخير، وأنت كيف حالك؟")
             "اسمك" in words || "منانت" in words || "مينانت" in words -> reply("أنا إيرو، أساعدك تتحكم بجوالك")
@@ -155,29 +173,82 @@ class VoiceControl(private val context: Context) {
             "تحت" in words -> air.swipe(Direction.DOWN)
             "يمين" in words -> air.swipe(Direction.RIGHT)
             "شمال" in words || "يسار" in words -> air.swipe(Direction.LEFT)
-            else -> reply("ما فهمت الأمر")
+            // اسم تطبيق بدون كلمة افتح
+            else -> open(air, options.map { normalize(it) })
         }
     }
 
-    private fun open(air: AirService, name: String) {
-        if (name.isEmpty()) return
-        val aliases = mapOf(
-            "واتساب" to "whatsapp", "واتس" to "whatsapp", "يوتيوب" to "youtube",
-            "تيكتوك" to "tiktok", "سناب" to "snapchat", "انستقرام" to "instagram",
-            "انستا" to "instagram", "قوقل" to "google", "كروم" to "chrome",
-            "الكاميرا" to "camera", "الاعدادات" to "settings", "تلجرام" to "telegram",
-            "فيسبوك" to "facebook"
+    private val aliases = mapOf(
+        "واتساب" to "whatsapp", "واتس" to "whatsapp", "يوتيوب" to "youtube",
+        "تيكتوك" to "tiktok", "سنابشات" to "snapchat", "سناب" to "snapchat",
+        "انستقرام" to "instagram", "انستا" to "instagram", "قوقل" to "google", "كروم" to "chrome",
+        "الكاميرا" to "camera", "الاعدادات" to "settings", "تلجرام" to "telegram",
+        "فيسبوك" to "facebook", "تويتر" to "x", "الاستوديو" to "gallery", "الصور" to "photos",
+        "الخرائط" to "maps", "الساعه" to "clock", "الحاسبه" to "calculator",
+        "الرسائل" to "messaging", "الهاتف" to "phone", "المتجر" to "playstore"
+    )
+
+    /** عدد الحروف المختلفة بين كلمتين */
+    private fun distance(a: String, b: String): Int {
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) {
+                next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            row = next
+        }
+        return row[b.length]
+    }
+
+    /** الحروف الساكنة فقط، لمقارنة النطق العربي بالاسم الإنجليزي */
+    private fun sounds(text: String): String {
+        val arabic = mapOf(
+            'ب' to "b", 'ت' to "t", 'ط' to "t", 'ث' to "t", 'ج' to "j", 'د' to "d", 'ض' to "d",
+            'ر' to "r", 'ز' to "z", 'س' to "s", 'ص' to "s", 'ش' to "s", 'غ' to "g", 'ق' to "k",
+            'ك' to "k", 'ف' to "f", 'ل' to "l", 'م' to "m", 'ن' to "n", 'خ' to "k"
         )
-        val wanted = listOfNotNull(name, name.removePrefix("ال"), aliases[name])
+        val latin = text.lowercase().replace("ph", "f").replace("sh", "s").replace("ch", "s")
+        return latin.map { c ->
+            arabic[c] ?: when (c) {
+                'c', 'q' -> "k"
+                'p' -> "b"
+                'v' -> "f"
+                'x' -> "ks"
+                in "bdfgjklmnrstz" -> c.toString()
+                else -> ""
+            }
+        }.joinToString("")
+    }
+
+    /** كلما صغر الرقم كان الاسم أقرب، و null يعني لا تشابه */
+    private fun score(said: String, label: String): Int? {
+        if (said.length < 2 || label.isEmpty()) return null
+        val names = mutableListOf(said, said.removePrefix("ال"))
+        aliases.forEach { (arabic, english) ->
+            val allowed = if (arabic.length >= 4) 2 else 0
+            if (names.take(2).any { distance(it, arabic) <= allowed }) names.add(english)
+        }
+        if (names.any { it == label }) return 0
+        if (names.any { it.length >= 3 && it in label }) return 1
+        if (said.length >= 4 && distance(said, label) <= 2) return 2
+        val heard = sounds(said.removePrefix("ال"))
+        val name = sounds(label)
+        if (heard.length >= 3 && name.isNotEmpty() && distance(heard, name) <= 1) return 3
+        return null
+    }
+
+    private fun open(air: AirService, names: List<String>) {
         val manager = context.packageManager
         val launchers = manager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val apps = launchers.map { normalize(it.loadLabel(manager).toString()) to it.activityInfo.packageName }
-        // التطابق الكامل أولاً ثم الجزئي
-        val match = apps.firstOrNull { app -> app.first in wanted }
-            ?: apps.firstOrNull { app -> wanted.any { it.length > 2 && it in app.first } }
+        val match = names.flatMap { said ->
+            apps.mapNotNull { app -> score(said, app.first)?.let { it to app.second } }
+        }.minByOrNull { it.first }
         val intent = match?.let { manager.getLaunchIntentForPackage(it.second) }
-        if (intent == null) reply("ما لقيت التطبيق")
+        if (intent == null) reply("ما فهمت، أعد")
         else {
             speak("أبشر")
             air.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

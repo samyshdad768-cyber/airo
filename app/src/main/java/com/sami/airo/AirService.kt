@@ -76,6 +76,10 @@ class AirService : AccessibilityService() {
 
     fun goBack() { performGlobalAction(GLOBAL_ACTION_BACK) }
 
+    fun showRecents() { performGlobalAction(GLOBAL_ACTION_RECENTS) }
+
+    fun showNotifications() { performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) }
+
     /** يضغط مكان النقطة */
     fun click() {
         if (cursorX <= 0f) return
