@@ -224,6 +224,10 @@ class CameraService : LifecycleService() {
                 return
             }
 
+            // ✌️ يفتح النقطة أو يغلقها
+            val two = indexUp && middleUp &&
+                distance(16, 0) < distance(14, 0) * 1.1f &&
+                distance(20, 0) < distance(18, 0) * 1.1f
             if (two) {
                 seen = "إصبعان ✌️"
                 detector.reset()
