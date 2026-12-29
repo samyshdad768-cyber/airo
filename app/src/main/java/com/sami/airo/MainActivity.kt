@@ -99,10 +99,13 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         val askContacts = !prefs.getBoolean("contactsAsked", false) &&
             checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
-        if (askMic || askContacts || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            prefs.edit().putBoolean("micAsked", true).putBoolean("contactsAsked", true).apply()
+        val askCall = !prefs.getBoolean("callAsked", false) &&
+            checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED
+        if (askCall || askMic || askContacts || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("micAsked", true).putBoolean("contactsAsked", true).putBoolean("callAsked", true).apply()
             val permissions = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
-                Manifest.permission.READ_CONTACTS)
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.CALL_PHONE)
             if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
             requestPermissions(permissions.toTypedArray(), 1)
             return

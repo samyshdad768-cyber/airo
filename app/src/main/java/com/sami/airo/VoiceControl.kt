@@ -22,6 +22,7 @@ import java.util.Locale
 /** يسمع أمراً واحداً ثم يقفل المايك. تُستدعى من الخيط الرئيسي */
 class VoiceControl(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private val calls = PhoneCalls(context) { reply(it) }
     private val whatsApp = WhatsApp(context) { reply(it) }
 
 
@@ -174,6 +175,7 @@ class VoiceControl(private val context: Context) {
             reply("قفلت المايك")
             return
         }
+        if (calls.handle(air, heard)) return
         if (whatsApp.handle(air, heard)) return
         // الكلام الطويل ليس أمراً (مثل صوت مقطع تشاهده)
         val count = heard.trim().split(" ").size
