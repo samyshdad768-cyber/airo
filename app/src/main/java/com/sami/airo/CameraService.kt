@@ -282,7 +282,7 @@ class CameraService : LifecycleService() {
 
     override fun onDestroy() {
         running = false
-        voice?.close()
+        voice?.release()
         AirService.instance?.hideCursor()
         provider?.unbindAll()
         worker.execute { landmarker?.close(); landmarker = null }

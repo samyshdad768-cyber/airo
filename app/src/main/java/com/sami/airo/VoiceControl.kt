@@ -2,12 +2,20 @@ package com.sami.airo
 
 import android.content.Context
 import android.content.Intent
+import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** يسمع أمراً واحداً ثم يقفل المايك. تُستدعى من الخيط الرئيسي */
 class VoiceControl(private val context: Context) {
@@ -15,10 +23,56 @@ class VoiceControl(private val context: Context) {
 
     private var deadline = 0L
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var ready = false
+    private var released = false
+    private var pending: (() -> Unit)? = null
+    private lateinit var tts: TextToSpeech
+
+    init {
+        tts = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ready = tts.setLanguage(Locale("ar")) >= TextToSpeech.LANG_AVAILABLE
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { handler.post { finished() } }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) { handler.post { finished() } }
+                })
+            }
+        }
+    }
+
+    private fun finished() {
+        val next = pending
+        pending = null
+        if (!released) next?.invoke()
+    }
+
+    /** ينطق الجملة ثم ينفذ ما بعدها */
+    private fun speak(text: String, then: (() -> Unit)? = null) {
+        pending = then
+        if (!ready || tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "airo") == TextToSpeech.ERROR) finished()
+    }
+
+    private fun reply(text: String) {
+        say(text)
+        speak(text)
+    }
+
     fun listen() {
-        if (recognizer != null) return
-        deadline = SystemClock.uptimeMillis() + 12_000
-        start()
+        if (recognizer != null || pending != null) return
+        // يبدأ الاستماع بعد انتهاء كلامه حتى لا يسمع نفسه
+        speak("تفضل") {
+            deadline = SystemClock.uptimeMillis() + 12_000
+            start()
+        }
+    }
+
+    fun release() {
+        released = true
+        close()
+        tts.shutdown()
     }
 
     private fun start() {
@@ -49,7 +103,10 @@ class VoiceControl(private val context: Context) {
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     // لم يسمع شيئاً بعد: يعيد الاستماع حتى تنتهي المهلة
                     if (silent && CameraService.running && SystemClock.uptimeMillis() < deadline) start()
-                    else say("ما سمعت زين ($error)")
+                    else {
+                        say("ما سمعت زين ($error)")
+                        speak("ما سمعتك زين")
+                    }
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -82,6 +139,15 @@ class VoiceControl(private val context: Context) {
         say(heard)
         when {
             words.startsWith("افتح") -> open(air, words.removePrefix("افتح"))
+            "السلام" in words -> reply("وعليكم السلام ورحمة الله")
+            "كيفحالك" in words || "كيفك" in words -> reply("الحمد لله بخير، وأنت كيف حالك؟")
+            "اسمك" in words || "منانت" in words || "مينانت" in words -> reply("أنا إيرو، أساعدك تتحكم بجوالك")
+            "شكرا" in words -> reply("العفو، في خدمتك")
+            "الساعه" in words -> reply("الساعة " + SimpleDateFormat("h:mm a", Locale("ar")).format(Date()))
+            "بطاري" in words -> {
+                val battery = context.getSystemService(BatteryManager::class.java)
+                reply("البطارية ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} بالمئة")
+            }
             "الرئيسي" in words -> air.goHome()
             "ارجع" in words || "رجوع" in words -> air.goBack()
             "اضغط" in words -> air.click()
@@ -89,6 +155,7 @@ class VoiceControl(private val context: Context) {
             "تحت" in words -> air.swipe(Direction.DOWN)
             "يمين" in words -> air.swipe(Direction.RIGHT)
             "شمال" in words || "يسار" in words -> air.swipe(Direction.LEFT)
+            else -> reply("ما فهمت الأمر")
         }
     }
 
@@ -110,7 +177,10 @@ class VoiceControl(private val context: Context) {
         val match = apps.firstOrNull { app -> app.first in wanted }
             ?: apps.firstOrNull { app -> wanted.any { it.length > 2 && it in app.first } }
         val intent = match?.let { manager.getLaunchIntentForPackage(it.second) }
-        if (intent == null) say("ما لقيت التطبيق")
-        else air.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (intent == null) reply("ما لقيت التطبيق")
+        else {
+            speak("أبشر")
+            air.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 }
