@@ -26,10 +26,10 @@ class HeadDetector {
             samples++
             return null
         }
-        val dx = (yaw - centerX) / LIMIT_X
-        val dy = (pitch - centerY) / LIMIT_Y
+        val dx = (yaw - centerX) / (LIMIT_X * factor)
+        val dy = (pitch - centerY) / (LIMIT_Y * factor)
 
-        if (abs(dx) < 0.5f && abs(dy) < 0.5f) {
+        if (abs(dx) < 0.6f && abs(dy) < 0.6f) {
             armed = true
             pending = null
             centerX += (yaw - centerX) * 0.02f
@@ -48,15 +48,17 @@ class HeadDetector {
             since = time
             return null
         }
-        if (time - since < 80) return null
+        if (time - since < 30) return null
         armed = false
         return direction
     }
 
     companion object {
+        /** 1 خفيفة جداً، وكلما زاد احتاج التفاتة أكبر */
+        var factor = 1f
         const val CALIBRATE = 8
         // كلما كبر الرقم احتاج التفاتة أكبر
-        const val LIMIT_X = 0.055f
-        const val LIMIT_Y = 0.035f
+        const val LIMIT_X = 0.035f
+        const val LIMIT_Y = 0.024f
     }
 }

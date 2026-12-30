@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.TextView
+import android.widget.ScrollView
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
@@ -51,7 +52,7 @@ class MainActivity : Activity() {
         root.addView(label("إشارة واحدة تكفي", 24f, CREAM))
         root.addView(label("حرّك سبابتك أمام الكاميرا", 15f, MUTED))
         root.addView(RingView(this), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(190)))
         toggle = pill("تفعيل التحكم", true) { onToggle() }
         root.addView(toggle, wide(60))
         headButton = pill("تحكم الرأس: مقفول", false) {
@@ -59,6 +60,19 @@ class MainActivity : Activity() {
             else Toast.makeText(this, "فعّل التحكم أولاً", Toast.LENGTH_SHORT).show()
         }
         root.addView(headButton, wide())
+        val levels = listOf(1f to "خفيفة جداً", 1.6f to "متوسطة", 2.4f to "ثقيلة")
+        val saved = getSharedPreferences("airo", MODE_PRIVATE)
+        HeadDetector.factor = saved.getFloat("headFactor", 1f)
+        fun levelName() = "لفتة الرأس: " +
+            (levels.firstOrNull { it.first == HeadDetector.factor }?.second ?: levels[0].second)
+        lateinit var levelButton: Button
+        levelButton = pill(levelName(), false) {
+            val next = (levels.indexOfFirst { it.first == HeadDetector.factor } + 1) % levels.size
+            HeadDetector.factor = levels[next].first
+            saved.edit().putFloat("headFactor", HeadDetector.factor).apply()
+            levelButton.text = levelName()
+        }
+        root.addView(levelButton, wide())
         root.addView(pill("إذن التحكم بالمقاطع", false) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }, wide())
@@ -68,7 +82,11 @@ class MainActivity : Activity() {
         }, wide())
         status = label("", 13f, CREAM)
         root.addView(status)
-        setContentView(root)
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(NIGHT)
+            addView(root)
+        })
 
         // يعرض الدليل في أول تشغيل
         val prefs = getSharedPreferences("airo", MODE_PRIVATE)

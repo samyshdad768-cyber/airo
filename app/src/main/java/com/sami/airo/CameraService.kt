@@ -48,7 +48,7 @@ class CameraService : LifecycleService() {
     private var cursorOn = false
     private val head = HeadDetector()
     private var face: FaceLandmarker? = null
-    private var faceTurn = false
+    private var frameNo = 0
     private var palmSince = 0L
     private var palmDone = false
     private var palmX = 0f
@@ -68,6 +68,7 @@ class CameraService : LifecycleService() {
         super.onCreate()
         running = true
         headOn = false
+        HeadDetector.factor = getSharedPreferences("airo", MODE_PRIVATE).getFloat("headFactor", 1f)
         frames = 0
         seen = "لا يوجد"
         error = ""
@@ -171,8 +172,11 @@ class CameraService : LifecycleService() {
             val bitmap = it.toBitmap()
             // تدوير الصورة وعكسها لتطابق اتجاه المستخدم
             if (headOn) {
-                faceTurn = !faceTurn
-                if (faceTurn) {
+                frameNo++
+                // إذا ما فيه يد أمام الكاميرا يعطي الوجه أغلب الصور
+                val handVisible = SystemClock.uptimeMillis() - lastSeen < 600
+                val faceFrame = if (handVisible) frameNo % 2 == 0 else frameNo % 4 != 0
+                if (faceFrame) {
                     checkHead(bitmap, it.imageInfo.rotationDegrees.toFloat())
                     return
                 }
@@ -333,6 +337,7 @@ class CameraService : LifecycleService() {
         if (kotlin.math.abs(width) < 0.01f || height < 0.01f) return
         val yaw = (points[1].x() - (points[234].x() + points[454].x()) / 2) / kotlin.math.abs(width)
         val pitch = (points[1].y() - (points[10].y() + points[152].y()) / 2) / height
+        seen = "الرأس %.2f , %.2f".format(yaw, pitch)
         val direction = head.add(yaw, pitch, time) ?: return
         onMain { it.swipe(direction) }
     }
